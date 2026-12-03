@@ -2318,16 +2318,18 @@ class OrderModifyInformation(OrderQuestionsViewMixin, OrderView):
             messages.error(self.request, ANONYMIZED_ORDER_EDIT_ERROR)
             return redirect(self.get_order_url())
 
-        failed = not self.save() or not self.invoice_form.is_valid() or not self.other_form.is_valid()
-        notify = self.other_form.cleaned_data['notify'] if self.other_form.is_valid() else True
-        if failed:
+        # Check every form before saving: save() writes each valid attendee form
+        # straight away, so a later error would otherwise keep part of the changes.
+        valid = [form.is_valid() for form in self.forms] + [self.invoice_form.is_valid(), self.other_form.is_valid()]
+        if not all(valid):
             messages.error(
                 self.request,
                 _('We had difficulties processing your input. Please review the errors below.'),
             )
             return self.get(request, *args, **kwargs)
 
-        if notify:
+        self.save()
+        if self.other_form.cleaned_data['notify']:
             notify_user_changed_order(self.order)
 
         if hasattr(self.invoice_form, 'save'):
